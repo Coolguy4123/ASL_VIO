@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """
-Make one bag for Foxglove that shows the OpenVINS path AND the GNSS "ground truth" path together.
+Make one bag for Foxglove that shows the OpenVINS path, the GNSS "ground truth" path and (if it exists)
+the EKF path (OpenVINS + wheel speed + gyro, from fuse_ekf.py) together.
 
 Foxglove cannot draw a CSV in its 3D panel, so we put the GNSS path into a copy of the results bag
 as a normal path message (topic /ground_truth/path).
@@ -8,14 +9,17 @@ as a normal path message (topic /ground_truth/path).
 The two paths use different coordinate systems: OpenVINS starts at (0, 0) facing an arbitrary
 direction, GNSS is east/north. So we rotate and shift the GNSS path to lie as close as possible
 to the OpenVINS path. We do NOT scale it, so a wrong OpenVINS scale stays visible.
+The EKF path is first lined up with GNSS (rotate + shift only), then moved into the OpenVINS frame
+with the same transform as GNSS, so all three paths sit in one picture.
 
 Steps:
     python3 vio/scripts/make_ground_truth.py                      (once: makes the GNSS csv)
+    python3 vio/scripts/fuse_ekf.py seg_c_auto                    (optional: makes ekf_path.csv)
     source /opt/ros/humble/setup.bash
     python3 vio/scripts/make_foxglove_bag.py seg_c_auto
 
 Output: vio/results/<run>/foxglove/   (open foxglove/foxglove_0.db3 in Foxglove)
-In the 3D panel (display frame "global") turn on /ov_msckf/pathimu and /ground_truth/path.
+In the 3D panel (display frame "global") turn on /ov_msckf/pathimu (VIO), /ground_truth/path (GNSS) and /viwo_ekf/path (EKF).
 """
 import csv
 import sys
@@ -95,12 +99,29 @@ def main():
     gt_len = np.hypot(np.diff(gt_in_ov_frame[:, 0]), np.diff(gt_in_ov_frame[:, 1])).sum()
     print(f"OpenVINS path {ov_len:.0f} m, GNSS path {gt_len:.0f} m, average gap after lining up {error.mean():.1f} m")
 
+    # ---- 3b) The EKF path (optional), moved into the OpenVINS frame via GNSS ----------------------
+    ekf_in_ov_frame = None
+    if (results / "ekf_path.csv").exists():
+        ekf = list(csv.DictReader(open(results / "ekf_path.csv")))
+        ekf_t = np.array([float(r["t_s"]) for r in ekf])
+        ekf_xy = np.array([(float(r["x_m"]), float(r["y_m"])) for r in ekf])
+        ekf_at_gt = np.column_stack([np.interp(gt_t, ekf_t, ekf_xy[:, 0]), np.interp(gt_t, ekf_t, ekf_xy[:, 1])])
+        r_e, s_e = rigid_fit(ekf_at_gt, gt_en)         # EKF -> GNSS
+        ekf_in_gnss = (r_e @ ekf_xy.T).T + s_e
+        ekf_in_ov_frame = (r.T @ (ekf_in_gnss - s).T).T
+        print("EKF path added")
+    else:
+        print("ekf_path.csv not found: run fuse_ekf.py first if you want the EKF path in the bag")
+
     # ---- 4) Second pass: copy everything, and add the ground-truth path -------------------------
     writer = rosbag2_py.SequentialWriter()
     writer.open(rosbag2_py.StorageOptions(uri=str(out_dir), storage_id="sqlite3"), rosbag2_py.ConverterOptions("", ""))
     for topic in topics:
         writer.create_topic(topic)
     writer.create_topic(rosbag2_py.TopicMetadata("/ground_truth/path", "nav_msgs/msg/Path", "cdr", ""))
+
+    if ekf_in_ov_frame is not None:
+        writer.create_topic(rosbag2_py.TopicMetadata("/viwo_ekf/path", "nav_msgs/msg/Path", "cdr", ""))
 
     gt_times = list(range(first_ns, last_ns + 1, int(REPEAT_EVERY_S * 1e9)))   # when to write the path
     next_gt = 0
@@ -109,6 +130,8 @@ def main():
         topic, data, t_ns = reader.read_next()
         while next_gt < len(gt_times) and gt_times[next_gt] <= t_ns:
             writer.write("/ground_truth/path", serialize_message(make_path_message(gt_in_ov_frame, gt_times[next_gt])), gt_times[next_gt])
+            if ekf_in_ov_frame is not None:
+                writer.write("/viwo_ekf/path", serialize_message(make_path_message(ekf_in_ov_frame, gt_times[next_gt])), gt_times[next_gt])
             next_gt += 1
         writer.write(topic, data, t_ns)
     print(f"Saved {out_dir}  (open foxglove_0.db3 in Foxglove)")

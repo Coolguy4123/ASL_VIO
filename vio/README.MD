@@ -58,7 +58,7 @@ When a run ends, `vio/results/<run>/` contains, automatically:
 | `vs_gnss.png` | OpenVINS path vs GNSS (left) and the distance between them over time (right) |
 | `metrics.txt` | the same as numbers: path lengths, average / RMS / worst error, best scale factor |
 | `map.kml` | both paths for Google Earth or Google My Maps: yellow = GNSS, magenta = OpenVINS |
-| `foxglove/` | a bag with the OpenVINS path and the GNSS path together (not made with `LIGHT=1`) |
+| `foxglove/` | a bag with the OpenVINS path and the GNSS path together, plus the EKF path if `fuse_ekf.py` ran before (not made with `LIGHT=1`) |
 | `openvins.log` | OpenVINS's own messages; read this first if something looks wrong |
 
 The OpenVINS path is only rotated and shifted onto GNSS, never stretched, so a wrong scale stays visible.
@@ -76,7 +76,7 @@ The file contains the real coordinates, so it is not committed (`vio/results/` i
 |---|---|
 | Image, plain camera | `/cam0/image_raw/compressed` |
 | Image, tracked corners | `/ov_msckf/trackhist/compressed` |
-| 3D, display frame `global` | `/ov_msckf/pathimu` (VIO), `/ground_truth/path` (GNSS), `/ov_msckf/points_msckf`, `/ov_msckf/points_slam` |
+| 3D, display frame `global` | `/ov_msckf/pathimu` (VIO), `/ground_truth/path` (GNSS), `/viwo_ekf/path` (EKF), `/ov_msckf/points_msckf`, `/ov_msckf/points_slam` |
 
 Skip `poseimu` and `odomimu` in the 3D panel: their timestamps don't match `/tf`. **RViz** (live, start it before the run): `rviz2 -d vio/ws/src/open_vins/ov_msckf/launch/display_ros2.rviz`.
 
@@ -101,10 +101,10 @@ Error = RMS distance between the OpenVINS path and GNSS (rotated and shifted, no
 | `seg_a_full_moving_start` | 418 m, 55.6 m error | 189 m, **1.7 m** | 189 m, 1.7 m |
 
 - **While the wheel speed is available, OpenVINS adds nothing to the position:** the EKF equals wheel speed plus gyro. The gyro already gives the heading.
-- **OpenVINS helps when the wheel speed is missing.** `--drop-wheel START END` hides it for a while (whole drive). Wheel speed gone 400 to 480 s (includes the 40 s stop): EKF **1.9 m**, wheel+gyro 6.4 m. Gone 300 to 360 s: EKF **1.5 m**, wheel+gyro 8.7 m. Reason: the EKF can use OpenVINS's speed divided by the kappa it has learned, and it sees the stops. (Earlier numbers were worse because the filter stayed stuck at speed 0 after a stop when the wheel speed was missing; fixed.)
+- **OpenVINS helps when the wheel speed is missing.** `--drop-wheel START END` pretends the wheel speed signal is lost for that time window (a dropout, for example a broken sensor) and checks how well the filter copes (whole drive). Wheel speed gone 400 to 480 s (includes the 40 s stop): EKF **1.9 m**, wheel+gyro 6.4 m. Gone 300 to 360 s: EKF **1.5 m**, wheel+gyro 8.7 m. Reason: the EKF can use OpenVINS's speed divided by the kappa it has learned, and it sees the stops. (Earlier numbers were worse because the filter stayed stuck at speed 0 after a stop when the wheel speed was missing; fixed.)
 - **Kappa** is about 2 early, 2.5 to 3 around 200 to 260 s, and 1 to 1.3 at the end (uncertainty about ±0.1 to 0.2).
 - **Filter check:** it is cautious, not overconfident (average normalised innovation 0.1 to 0.5 per number, where 1 would be exact). 1.7% (`seg_c`) and 5% (whole drive) of OpenVINS's velocity measurements are thrown away as too far off, mostly in the bad first seconds.
-- Outputs in the run folder: `ekf.png`, `ekf_metrics.txt`, `ekf_path.csv`, `map_ekf.kml` (`ekf_dropout.*` for the `--drop-wheel` test).
+- Outputs in the run folder: `ekf.png`, `ekf_metrics.txt`, `ekf_path.csv`, `map_ekf.kml` (the `--drop-wheel` test writes `ekf_dropout.*`; those files were deleted, the numbers are above). To see the EKF path in Foxglove, run `fuse_ekf.py` first, then `make_foxglove_bag.py` (delete the old `foxglove/` folder first).
 - Not done yet: a live ROS node.
 
 - **Everything in one picture:** `python3 vio/scripts/plot_compare.py <run>` draws pure VIO, the EKF and the GNSS ground truth together (`compare.png`, `compare_metrics.txt`): the paths, a zoom on the ground truth, and the error over time. Run `fuse_ekf.py` first, because it reads `ekf_path.csv`.
