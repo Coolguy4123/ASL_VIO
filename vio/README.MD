@@ -106,6 +106,7 @@ Error = RMS distance between the OpenVINS path and GNSS (rotated and shifted, no
 - **Filter check:** it is cautious, not overconfident (average normalised innovation 0.1 to 0.5 per number, where 1 would be exact). 1.7% (`seg_c`) and 5% (whole drive) of OpenVINS's velocity measurements are thrown away as too far off, mostly in the bad first seconds.
 - Outputs in the run folder: `ekf.png`, `ekf_metrics.txt`, `ekf_path.csv`, `map_ekf.kml` (`ekf_dropout.*` for the `--drop-wheel` test).
 - Not done yet: using GNSS inside the filter (needs the OpenVINS frame lined up with east/north), and a live ROS node.
+- **Everything in one picture:** `python3 vio/scripts/plot_compare.py <run>` draws pure VIO, the EKF and the GNSS ground truth together (`compare.png`, `compare_metrics.txt`): the paths, a zoom on the ground truth, and the error over time. Run `fuse_ekf.py` first, because it reads `ekf_path.csv`.
 
 **Other tests (those runs were deleted, the numbers stay here):**
 
