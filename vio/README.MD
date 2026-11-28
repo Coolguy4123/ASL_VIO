@@ -93,6 +93,20 @@ Error = RMS distance between the OpenVINS path and GNSS (rotated and shifted, no
 - **`seg_a_full_moving_start`** is stable for all 556 s (height stays within -5.9 and 5.3 m, 3422 of 3432 frames) and has the right shape and turn, but the path is about 2 times too long. It was 3.4 times too fast in the first minute and about 1 time in the last 100 s, probably because the stops and restarts give OpenVINS a little acceleration to learn the scale from (a guess, not tested).
 - After fixing the scale with one number, both are off by about 2.5 to 2.7% of the distance, so the shape is about equally good. The big difference is the scale.
 
+**EKF: OpenVINS + wheel speed + gyro** (`python3 vio/scripts/fuse_ekf.py <run>`, **not pure VIO**). An Extended Kalman Filter with the state [position, heading, speed, kappa], where kappa = how many times too fast OpenVINS is. The gyro drives the prediction. The updates are the wheel speed, OpenVINS's heading, and OpenVINS's velocity (which equals kappa times the real speed, so the wheel speed lets the filter learn kappa). GNSS is **not** used by the filter, only for scoring. It looks only at the past, so it could run live.
+
+| Run | OpenVINS as it is | EKF | Wheel speed + gyro only (no OpenVINS) |
+|---|---|---|---|
+| `seg_c_auto` | 57 m, 2.5 m error | 41 m, **0.6 m** | 41 m, 0.6 m |
+| `seg_a_full_moving_start` | 418 m, 55.6 m error | 189 m, **1.7 m** | 189 m, 1.7 m |
+
+- **While the wheel speed is available, OpenVINS adds nothing to the position:** the EKF equals wheel speed plus gyro. The gyro already gives the heading.
+- **OpenVINS helps when the wheel speed is missing.** `--drop-wheel START END` hides it for a while (whole drive). Wheel speed gone 400 to 480 s (includes the 40 s stop): EKF 3.1 m, wheel+gyro 6.4 m. Gone 300 to 360 s: EKF 4.4 m, wheel+gyro 8.7 m (but the EKF's worst moment is 16.4 m against 12.3 m). Reason: the EKF can use OpenVINS's speed divided by the kappa it has learned, and it sees the stops.
+- **Kappa** is about 2 early, 2.5 to 3 around 200 to 260 s, and 1 to 1.3 at the end (uncertainty about ±0.1 to 0.2).
+- **Filter check:** it is cautious, not overconfident (average normalised innovation 0.1 to 0.5 per number, where 1 would be exact). 1.7% (`seg_c`) and 5% (whole drive) of OpenVINS's velocity measurements are thrown away as too far off, mostly in the bad first seconds.
+- Outputs in the run folder: `ekf.png`, `ekf_metrics.txt`, `ekf_path.csv`, `map_ekf.kml` (`ekf_dropout.*` for the `--drop-wheel` test).
+- Not done yet: using GNSS inside the filter (needs the OpenVINS frame lined up with east/north), and a live ROS node.
+
 **Other tests (those runs were deleted, the numbers stay here):**
 
 | Test | Result |

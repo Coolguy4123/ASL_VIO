@@ -97,6 +97,7 @@ Other results
 - IMU noise too low: path 4.5x too long. Too high: 12x.
 - IMU low-passed at 5 Hz: worse (5.4x on the whole drive).
 - Scale fixed with the logged speed: 177 m, 1.5 m error (not pure VIO).
+- EKF with OpenVINS + wheel speed + gyro (`vio/scripts/fuse_ekf.py`, not pure VIO): whole drive 189 m, **1.7 m** error (55.6 m without); `seg_c` 0.6 m (2.5 m without). Same as wheel speed + gyro alone, but OpenVINS halves the error when the wheel speed is missing (3.1 m against 6.4 m).
 
 Why the path is too long: wrong IMU noise setting, a bad start while moving, steady speed (little acceleration to measure scale), and little depth in the images.
 
@@ -116,7 +117,7 @@ Why the path is too long: wrong IMU noise setting, a bad start while moving, ste
 
 **Method**
 - Add a second camera (stereo): scale becomes directly measurable.
-- Fuse wheel speed (and GNSS) with the VIO path to fix the scale.
+- Fuse wheel speed (and GNSS) with the VIO path to fix the scale. Done with an EKF for wheel speed and gyro (`fuse_ekf.py`); GNSS inside the filter and a live ROS node are still open.
 - Restart at every long stop and chain the pieces.
 - Retest the IMU filter with a matching start-up threshold and another cutoff.
 - Tune `moving_start`: start-up thresholds, noise 0.05, online calibration off.

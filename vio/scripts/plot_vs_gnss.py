@@ -52,13 +52,13 @@ def kml_line(name, description, color, lat, lon):
             f"<coordinates>{points}</coordinates></LineString>\n  </Placemark>\n")
 
 
-def write_kml(path, run, summary, gnss_lat, gnss_lon, vio_lat, vio_lon):
+def write_kml(path, run, summary, gnss_lat, gnss_lon, vio_lat, vio_lon, vio_name="OpenVINS (rotated and shifted, not scaled)"):
     start = (f"  <Placemark>\n    <name>start</name>\n    <Point><coordinates>{gnss_lon[0]:.7f},{gnss_lat[0]:.7f},0</coordinates></Point>\n"
              f"  </Placemark>\n")
     path.write_text('<?xml version="1.0" encoding="UTF-8"?>\n<kml xmlns="http://www.opengis.net/kml/2.2">\n<Document>\n'
                     f"  <name>{escape(run)}</name>\n"
                     + kml_line("GNSS (ground truth)", summary, KML_YELLOW, gnss_lat, gnss_lon)
-                    + kml_line("OpenVINS (rotated and shifted, not scaled)", summary, KML_MAGENTA, vio_lat, vio_lon)
+                    + kml_line(vio_name, summary, KML_MAGENTA, vio_lat, vio_lon)
                     + start + "</Document>\n</kml>\n")
 
 

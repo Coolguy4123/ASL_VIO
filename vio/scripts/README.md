@@ -11,4 +11,5 @@ Run all of them from the project folder (`ASL_VIO`). Each file starts with a com
 | `make_foxglove_bag.py` | Result bag + ground-truth path, to view in Foxglove |
 | `make_ground_truth.py` | GNSS -> clean ground-truth csv (made automatically if missing) |
 | `check_run.py` | Compares OpenVINS speed with the logged speed (should be 1.0) |
+| `fuse_ekf.py` | Extended Kalman filter: OpenVINS + wheel speed + gyro, with the scale error as a state, scored against GNSS (not pure VIO). `--drop-wheel START END` tests a missing wheel speed. Writes `ekf.png`, metrics, a csv and a KML |
 | `rescale_path.py` | Fixes the scale of a path using the logged speed (not pure VIO) |
