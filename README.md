@@ -1,20 +1,33 @@
 # Cal Poly Pomona Autonomous System Lab - MARVIN VIO
 Freeman Y
 
-We try to estimate where the MARVIN vehicle drove using only its camera and IMU (visual-inertial odometry, VIO), with OpenVINS. Everything is based on one recording, `episode_2`.
+We estimate where the MARVIN vehicle drove from its camera and IMU only (visual-inertial odometry, VIO), using OpenVINS. One recording: `episode_2`.
 
 # Notes
-- Everything is based on episode 2.
-- The camera numbers are an **estimate**: the calibration was made at 1280x720, but the frames are 640x480. A real calibration at 640x480 is still needed.
-- OpenVINS is installed in `vio/ws` (ROS 2 Humble).
-- Raw IMU data is converted from csv to ROS bags (`vio/scripts/make_bag.py`).
+- Everything is based on episode 2
+- OpenVINS (ROS 2 Humble) is installed in `vio/ws`.
+- Logs and images are turned into ROS bags by `vio/scripts/make_bag.py`.
+- How to run: [vio/README.MD](vio/README.MD).
+
+## Limitations
+- One recording, one route.
+- 232 s data hole (591 to 823 s): only the first 590 s are usable.
+- Camera calibration is for 1280x720 but the frames are 640x480: the camera numbers are a guess.
+- Camera mounting (rotation and position) and extrinsics a guess.
+- Image timestamps are 0.425 s late. Fixed in the bags, **not** in `unified.csv`.
+- Ground truth is ordinary GPS (2 to 3 m); the first 31 s have no usable fix.
+- The path is still 1.3x (standstill start) to 2x (whole drive) too long.
+- ** The vehicle vibrates a lot** ; the IMU is only 100 Hz and the camera only 5 to 10 Hz.
+- `default` settings fail when the vehicle already moves at the start; `moving_start` is stable but less accurate.
+- Runs of the same setting differ by about ±1 m.
 
 # Folders
 | Folder | What it is |
 |---|---|
 | `DataPreprocess.ipynb` | Analysis of the recording (steps below) |
+| `IMU_Vibrations.ipynb` | Raw IMU, noise and low-pass filter plots |
 | `episode_2/` | The raw recording (not in git) |
-| `vio/` | Everything for running OpenVINS: scripts, settings, results. Start with [vio/README.MD](vio/README.MD) |
+| `vio/` | Scripts, settings and results for OpenVINS |
 | `docs/` | Reference documents |
 
 DataPreprocess does the following
@@ -24,30 +37,95 @@ DataPreprocess does the following
 4. Time synchronization
 5. Combine into one unified csv
 
-# Results
-All numbers are for episode 2.
-
-**The recording.** 979 s long. IMU 100 Hz, GNSS 4 Hz, camera 5 to 10 Hz (5,742 frames). From 591 s to 823 s the IMU, GNSS and speed are missing and only images exist, so the recording is cut there.
-
-**What we measured**
+# Key data
+**Recording**
 
 | Item | Value |
 |---|---|
-| Gyro bias (parked), x y z | -0.0003, 0.0013, -0.0001 rad/s |
-| Gyro and accel noise (parked) | gyro about 0.002 rad/s, accel 0.02 to 0.03 m/s² |
-| Accel x and y offsets | 0.2 and 0.3 m/s²: the vehicle's tilt (1 to 2 degrees), not sensor drift |
-| Vibration while driving | accel 1.1 m/s², gyro 0.054 rad/s (about 10 times the real acceleration) |
-| Image timestamps | **0.425 s late**; speed and yaw rate are 0.15 s behind the IMU |
-| Camera (estimate) | fx = fy = 656 px, cx = 337, cy = 254 |
+| Length | 979 s |
+| IMU / GNSS / camera | 100 Hz / 4 Hz / 5 to 10 Hz (5,742 frames, 640x480) |
+| Data hole (IMU, GNSS, speed) | 591 to 823 s |
+| Usable drive | 30 to 590 s, about 208 m |
 
-**VIO results**
+**Timing**
 
-| | Path vs the real 44 m (GNSS) | Error vs GNSS |
-|---|---|---|
-| `seg_c`, best setting, 3 runs (40 s stop, then 122 s) | 54 to 59 m | 2.5 to 4.8 m |
-| **`seg_a`, whole drive before the data hole (556 s, one run), `moving_start`** | 418 m instead of 208 m | 55.6 m (5.2 m with one scale number), stable, height within ±6 m |
-| `seg_a` with the standstill-start setting (vehicle already moving at the start) | runaway: 26,039 m instead of 99 m on the first 230 s | failed |
-| `seg_a`, full drive, OpenVINS as it is | 5061 m instead of about 195 m | runs away |
-| `seg_a`, scale fixed with the logged speed | 177 m | 1.5 m, but this is **not pure VIO** |
+| Item | Value |
+|---|---|
+| Image timestamp offset | **-0.425 s** (images are 0.425 s late), ±0.02 s |
+| Speed and yaw rate | 0.15 s behind the IMU |
+| Offset left after the fix | 1 to 10 ms |
+| How it was found | image motion vs gyro yaw rate, correlation 0.996 |
 
-In short: pure VIO works over a couple of minutes if it starts from a standstill and the IMU noise setting is right, but the path stays about 1.2 to 1.3 times too long. On the long drive it fails. The causes we found: the IMU noise setting (too low runs away, too high loses the scale), a bad start-up while already moving, and a vehicle that drives at steady speed with almost no acceleration to measure scale from. GNSS (our ground truth) is ordinary GPS, about 2 to 3 m accurate.
+**IMU, parked**
+
+| Item | Value |
+|---|---|
+| Gyro bias x y z | -0.0003, 0.0013, -0.0001 rad/s |
+| Noise (std) | gyro 0.002 rad/s, accel 0.02 to 0.04 m/s² |
+| Noise density | gyro 0.0002 rad/s/√Hz, accel 0.002 to 0.003 m/s²/√Hz |
+| Accel x and y offsets | 0.2 and 0.3 m/s² (vehicle tilt, not drift) |
+| Gravity | 9.794 m/s² |
+
+**IMU, driving**
+
+| Item | Value |
+|---|---|
+| Vibration (std) | accel 1.0 m/s², gyro 0.044 rad/s |
+| Compared with parked | gyro 18 to 22 times, accel 33 to 38 times |
+| Vibration frequency | 8 to 50 Hz (peaks near 10, 20, 32 to 38 Hz) |
+| Real motion | below about 3 Hz |
+| Real acceleration above 0.1 m/s² | only 6% of the drive |
+
+**Camera (estimate)**
+
+| Item | Value |
+|---|---|
+| fx, fy | 656 px |
+| cx, cy | 337, 254 px |
+| Made from | the 1280x720 calibration, cropped to 4:3, scaled by 2/3 |
+
+# Results and Key Data
+Error = RMS distance to GNSS (path rotated and shifted, not scaled).
+
+| Run | Settings | True path | OpenVINS path | Error | With one scale number |
+|---|---|---|---|---|---|
+| `seg_c_auto` (427 to 590 s, parked start) | `default` | 44 m | 57 m (1.28x) | 2.5 m | 1.2 m |
+| `seg_a_full_moving_start` (whole drive) | `moving_start` | 208 m | 418 m (2.0x) | 55.6 m | 5.2 m |
+
+Other results
+- `default` when the vehicle already moves: runaway, 26,039 m instead of 99 m.
+- IMU noise too low: path 4.5x too long. Too high: 12x.
+- IMU low-passed at 5 Hz: worse (5.4x on the whole drive).
+- Scale fixed with the logged speed: 177 m, 1.5 m error (not pure VIO).
+
+Why the path is too long: wrong IMU noise setting, a bad start while moving, steady speed (little acceleration to measure scale), and little depth in the images.
+
+# Future Work for Improvements
+**Next recording**
+- Start every run with a long standstill (30 s or more).
+- Add stops and starts, S-turns and speed changes, so OpenVINS can learn the scale.
+- Fix the camera timestamp: stamp at capture, small buffer.
+- Set the camera resolution on purpose and calibrate at that same resolution.
+- IMU at 200 Hz or more; mount it with vibration damping.
+- Watch the logging so there are no data holes.
+- Better ground truth: RTK GPS or surveyed markers.
+
+**Calibration**
+- Calibrate the camera at 640x480 (checkerboard).
+- Calibrate camera-IMU mounting and time offset (Kalibr) instead of guessing.
+
+**Method**
+- Add a second camera (stereo): scale becomes directly measurable.
+- Fuse wheel speed (and GNSS) with the VIO path to fix the scale.
+- Restart at every long stop and chain the pieces.
+- Retest the IMU filter with a matching start-up threshold and another cutoff.
+- Tune `moving_start`: start-up thresholds, noise 0.05, online calibration off.
+- Compare with another VIO (VINS-Fusion, ORB-SLAM3 mono-inertial).
+
+**Evaluation**
+- Several runs per setting; report mean and spread.
+- Use a standard error measure (ATE with `ov_eval`).
+- Test the open guesses: do stops teach the scale, does a long stop start better than a short one?
+
+**Software**
+- Apply the 0.425 s correction in `unified.csv` (needed before any imitation-learning data).
