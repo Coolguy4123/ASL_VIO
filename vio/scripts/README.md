@@ -13,4 +13,3 @@ Run all of them from the project folder (`ASL_VIO`). Each file starts with a com
 | `check_run.py` | Compares OpenVINS speed with the logged speed (should be 1.0) |
 | `fuse_ekf.py` | Extended Kalman filter: OpenVINS + wheel speed + gyro, with the scale error as a state, scored against GNSS (not pure VIO). `--drop-wheel START END` tests a missing wheel speed. Writes `ekf.png`, metrics, a csv and a KML |
 | `plot_compare.py` | One picture with pure VIO, the EKF and the ground truth (paths, zoom, error over time). Run `fuse_ekf.py` first |
-| `rescale_path.py` | Fixes the scale of a path using the logged speed (not pure VIO) |

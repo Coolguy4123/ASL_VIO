@@ -16,7 +16,7 @@ The two settings differ only in how OpenVINS starts: `default` assumes a standst
 | Folder | What it holds |
 |---|---|
 | `config/` | `camera/` calibration, `openvins/` the settings folders |
-| `scripts/` | make bags, run OpenVINS, compare with GNSS, check, fix scale |
+| `scripts/` | make bags, run OpenVINS, compare with GNSS, check, fuse with wheel speed (EKF) |
 | `bags/` | `seg_c_undist`, `seg_a_undist` (lens distortion removed, image time moved by -0.425 s) |
 | `results/` | the two runs above, plus the GNSS ground truth |
 | `ws/` | OpenVINS itself (downloaded and built here) |

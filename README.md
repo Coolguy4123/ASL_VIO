@@ -9,6 +9,11 @@ We estimate where the MARVIN vehicle drove from its camera and IMU only (visual-
 - Logs and images are turned into ROS bags by `vio/scripts/make_bag.py`.
 - How to run: [vio/README.MD](vio/README.MD).
 
+## Start here (new collaborators)
+1. Read this file, then [vio/README.MD](vio/README.MD) (how to run) and [vio/scripts/README.md](vio/scripts/README.md) (what each script does).
+2. The raw recording `episode_2/` is not in git. The two derived files the scripts need are in `csv/`: copy them into `episode_2/` (`cp csv/*.csv episode_2/`) or remake them with `DataPreprocess.ipynb`.
+3. Bags, results and the OpenVINS build (`vio/bags`, `vio/results`, `vio/ws`) are not in git either: remake them with the commands in `vio/README.MD`.
+
 ## Limitations
 - One recording, one route.
 - 232 s data hole (591 to 823 s): only the first 590 s are usable.
@@ -26,9 +31,10 @@ We estimate where the MARVIN vehicle drove from its camera and IMU only (visual-
 |---|---|
 | `DataPreprocess.ipynb` | Analysis of the recording (steps below) |
 | `IMU_Vibrations.ipynb` | Raw IMU, noise and low-pass filter plots |
+| `csv/` | `unified.csv` (one row per camera frame) and `imu_raw.csv` (every IMU sample), made by `DataPreprocess.ipynb` |
 | `episode_2/` | The raw recording (not in git) |
 | `vio/` | Scripts, settings and results for OpenVINS |
-| `docs/` | Reference documents |
+| `docs/` | Reference: ROS 2 system design (`image.png`, `ROS 2 Design Docs.pdf`) |
 
 DataPreprocess does the following
 1. Get the csv paths
@@ -96,7 +102,7 @@ Other results
 - `default` when the vehicle already moves: runaway, 26,039 m instead of 99 m.
 - IMU noise too low: path 4.5x too long. Too high: 12x.
 - IMU low-passed at 5 Hz: worse (5.4x on the whole drive).
-- Scale fixed with the logged speed: 177 m, 1.5 m error (not pure VIO).
+- Scale fixed afterwards with the logged speed (an older script, now removed): 177 m, 1.5 m error (not pure VIO).
 - EKF with OpenVINS + wheel speed + gyro (`vio/scripts/fuse_ekf.py`, not pure VIO): whole drive 189 m, **1.7 m** error (55.6 m without); `seg_c` 0.6 m (2.5 m without). Same as wheel speed + gyro alone, but with the wheel speed missing OpenVINS keeps the error low (1.9 m against 6.4 m).
 
 Why the path is too long: wrong IMU noise setting, a bad start while moving, steady speed (little acceleration to measure scale), and little depth in the images.
