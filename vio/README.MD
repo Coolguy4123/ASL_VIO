@@ -101,11 +101,12 @@ Error = RMS distance between the OpenVINS path and GNSS (rotated and shifted, no
 | `seg_a_full_moving_start` | 418 m, 55.6 m error | 189 m, **1.7 m** | 189 m, 1.7 m |
 
 - **While the wheel speed is available, OpenVINS adds nothing to the position:** the EKF equals wheel speed plus gyro. The gyro already gives the heading.
-- **OpenVINS helps when the wheel speed is missing.** `--drop-wheel START END` hides it for a while (whole drive). Wheel speed gone 400 to 480 s (includes the 40 s stop): EKF 3.1 m, wheel+gyro 6.4 m. Gone 300 to 360 s: EKF 4.4 m, wheel+gyro 8.7 m (but the EKF's worst moment is 16.4 m against 12.3 m). Reason: the EKF can use OpenVINS's speed divided by the kappa it has learned, and it sees the stops.
+- **OpenVINS helps when the wheel speed is missing.** `--drop-wheel START END` hides it for a while (whole drive). Wheel speed gone 400 to 480 s (includes the 40 s stop): EKF **1.9 m**, wheel+gyro 6.4 m. Gone 300 to 360 s: EKF **1.5 m**, wheel+gyro 8.7 m. Reason: the EKF can use OpenVINS's speed divided by the kappa it has learned, and it sees the stops. (Earlier numbers were worse because the filter stayed stuck at speed 0 after a stop when the wheel speed was missing; fixed.)
 - **Kappa** is about 2 early, 2.5 to 3 around 200 to 260 s, and 1 to 1.3 at the end (uncertainty about ±0.1 to 0.2).
 - **Filter check:** it is cautious, not overconfident (average normalised innovation 0.1 to 0.5 per number, where 1 would be exact). 1.7% (`seg_c`) and 5% (whole drive) of OpenVINS's velocity measurements are thrown away as too far off, mostly in the bad first seconds.
 - Outputs in the run folder: `ekf.png`, `ekf_metrics.txt`, `ekf_path.csv`, `map_ekf.kml` (`ekf_dropout.*` for the `--drop-wheel` test).
-- Not done yet: using GNSS inside the filter (needs the OpenVINS frame lined up with east/north), and a live ROS node.
+- Not done yet: a live ROS node.
+
 - **Everything in one picture:** `python3 vio/scripts/plot_compare.py <run>` draws pure VIO, the EKF and the GNSS ground truth together (`compare.png`, `compare_metrics.txt`): the paths, a zoom on the ground truth, and the error over time. Run `fuse_ekf.py` first, because it reads `ekf_path.csv`.
 
 **Other tests (those runs were deleted, the numbers stay here):**

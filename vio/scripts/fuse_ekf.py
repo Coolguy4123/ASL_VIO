@@ -179,7 +179,9 @@ def run_ekf(t, vx, vy, vyaw, gyro_t, gyro_angle, speed_t, speed):
         predicted = kappa * v * np.array([np.cos(yaw), np.sin(yaw)])
         H = np.array([[0, 0, -kappa * v * np.sin(yaw), kappa * np.cos(yaw), v * np.cos(yaw)],
                       [0, 0, kappa * v * np.cos(yaw), kappa * np.sin(yaw), v * np.sin(yaw)]])
-        if x[3] > MIN_SPEED_FOR_KAPPA:
+        # Standing still, kappa cannot be measured, so skip this update, BUT only if the wheel speed is there to give the
+        # speed. Without it, this update is the only speed information, and it also tells us when we move off.
+        if x[3] > MIN_SPEED_FOR_KAPPA or z_speed is None:
             x, P = ekf_update(x, P, z_vel - predicted, H, np.eye(2) * VIO_VELOCITY_STD ** 2, "VIO velocity", stats)
 
         out[i], kappa_std[i] = x, np.sqrt(P[4, 4])
