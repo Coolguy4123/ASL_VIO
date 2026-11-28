@@ -34,7 +34,6 @@ source /opt/ros/humble/setup.bash
 python3 vio/scripts/make_bag.py --start 427 --end 590 --out vio/bags/seg_c_undist \
     --image-time-shift -0.425 --undistort-with vio/config/camera/rgb_intrinsics_640x480.yaml
 #    optional: add --imu-lowpass 5 to remove the IMU vibration faster than 5 Hz, and use another --out name
-#    (e.g. vio/bags/seg_c_lp5_undist). See IMU_Vibrations.ipynb for why 5 Hz.
 
 # 2. run OpenVINS (plays in real time)
 vio/scripts/run_openvins.sh seg_c_undist                                   # parked start: default settings
@@ -58,10 +57,18 @@ When a run ends, `vio/results/<run>/` contains, automatically:
 |---|---|
 | `vs_gnss.png` | OpenVINS path vs GNSS (left) and the distance between them over time (right) |
 | `metrics.txt` | the same as numbers: path lengths, average / RMS / worst error, best scale factor |
+| `map.kml` | both paths for Google Earth or Google My Maps: yellow = GNSS, magenta = OpenVINS |
 | `foxglove/` | a bag with the OpenVINS path and the GNSS path together (not made with `LIGHT=1`) |
 | `openvins.log` | OpenVINS's own messages; read this first if something looks wrong |
 
 The OpenVINS path is only rotated and shifted onto GNSS, never stretched, so a wrong scale stays visible.
+
+**Map (KML):** `map.kml` has the GNSS track and the OpenVINS path as two lines on the ground, plus a start marker. To look at it:
+- **Google Earth (web):** go to earth.google.com/web, open the menu, choose Projects, then Import KML file from computer, and pick `vio/results/<run>/map.kml`. Switch to the satellite view and zoom to the line.
+- **Google My Maps:** go to mymaps.google.com, create a map, click Import, and choose the file.
+- **Google Earth Pro** (desktop): File, Open.
+
+The file contains the real coordinates, so it is not committed (`vio/results/` is git-ignored) and you should be careful about sharing it. Only the app you open it in sees the location; the scripts send nothing anywhere. The magenta line is the VIO path after being lined up with GNSS, so a path that is too long shows up as magenta running past the yellow line. GNSS is accurate to only about 2 to 3 m, so look at the shape and the length, not small gaps.
 
 **Foxglove:** open `vio/results/<run>/foxglove/foxglove_0.db3`.
 
@@ -94,6 +101,8 @@ Error = RMS distance between the OpenVINS path and GNSS (rotated and shifted, no
 | Same part with `moving_start` | stable, 246 m for 99 m (2.5x) |
 | `default` on a piece that starts at a 10 s stop (305 to 427 s) | failed: 326 m for a true 48 m (6.8x); a possible reason is the short stop, not tested |
 | `default` on the parked end (823 to 980 s) | fine, but the vehicle barely moves |
+| Whole drive, IMU low-passed at 5 Hz, `moving_start` (same noise 0.03 / 0.002) | **worse**: 1116 m for a true 208 m (5.4x), 238 m error (unfiltered: 418 m, 55.6 m) |
+| Whole drive, IMU low-passed at 5 Hz, noise lowered to 0.01 / 0.001 | **runaway**: 54,905 m, heights up to 9 km |
 
 **IMU noise (accel / gyro), tried on `seg_c`.** It tells OpenVINS how much to trust the IMU, which vibrates a lot:
 

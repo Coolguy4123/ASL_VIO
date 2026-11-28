@@ -16,6 +16,8 @@ Output: vio/results/ground_truth_gnss.csv
                (fixes the receiver itself calls worse than 10 m are left out)
     jump       1 if this fix jumped away from its neighbours (a bad fix). It is already
                replaced by the median of its neighbours in east_m / north_m.
+    latitude, longitude   the same cleaned track in degrees (for a map). This file contains real
+               coordinates, so it stays in vio/results/, which git ignores.
 """
 import csv
 from pathlib import Path
@@ -53,13 +55,19 @@ def main():
     jump = np.hypot(east - east_med, north - north_med) > JUMP_M
     east, north = np.where(jump, east_med, east), np.where(jump, north_med, north)
 
+    # Latitude and longitude of the cleaned track (the exact reverse of the east/north calculation above),
+    # for putting the track on a map (see plot_vs_gnss.py, which writes a map.kml for Google Earth).
+    latitude = np.degrees(lat[0] + north / EARTH_RADIUS_M)
+    longitude = np.degrees(lon[0] + east / (EARTH_RADIUS_M * np.cos(lat[0])))
+
     out = Path("vio/results/ground_truth_gnss.csv")
     out.parent.mkdir(parents=True, exist_ok=True)
     with open(out, "w", newline="") as f:
         writer = csv.writer(f)
-        writer.writerow(["t_s", "east_m", "north_m", "std_m", "jump"])
-        for row in zip(t, east, north, std, jump.astype(int)):
-            writer.writerow([f"{row[0]:.3f}", f"{row[1]:.3f}", f"{row[2]:.3f}", f"{min(row[3], 99):.2f}", row[4]])
+        writer.writerow(["t_s", "east_m", "north_m", "std_m", "jump", "latitude", "longitude"])
+        for row in zip(t, east, north, std, jump.astype(int), latitude, longitude):
+            writer.writerow([f"{row[0]:.3f}", f"{row[1]:.3f}", f"{row[2]:.3f}", f"{min(row[3], 99):.2f}", row[4],
+                             f"{row[5]:.8f}", f"{row[6]:.8f}"])
 
     length = np.hypot(np.diff(east), np.diff(north))[np.diff(t) < 1.0].sum()
     print(f"{len(rows)} fixes written to {out}  ({dropped} dropped because the receiver reported an accuracy worse than {MAX_STD_M:.0f} m)")
