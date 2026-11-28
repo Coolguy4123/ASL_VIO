@@ -11,6 +11,15 @@ Run it with the system Python after sourcing ROS 2 Humble (the project .venv has
 For OpenVINS always give the last two options: they correct the image time (-0.425 s) and remove
 the lens distortion. Leave them out only if you want the original images and timestamps.
 
+Optional: take the fast vibration out of the IMU (see IMU_Vibrations.ipynb), for example at 5 Hz:
+
+    ... --imu-lowpass 5
+
+This is a zero-phase Butterworth low-pass (no delay) on the gyro and accelerometer. The vehicle's real
+motion is below about 3 Hz, the vibration above about 8 Hz. Use a different bag name for it, for
+example vio/bags/seg_c_lp5_undist. The IMU timestamps in the first ~27 s are uneven, so do not
+expect the filter to be exact there.
+
 Inputs  (made by DataPreprocess.ipynb):
     episode_2/imu_raw.csv   every IMU sample (100 Hz)
     episode_2/unified.csv   one row per camera frame (gives each frame's time and image path)
@@ -28,10 +37,35 @@ import rosbag2_py
 import yaml
 from builtin_interfaces.msg import Time
 from rclpy.serialization import serialize_message
+from scipy.signal import butter, sosfiltfilt
 from sensor_msgs.msg import CompressedImage, Imu
 
 DATA_DIR = Path("episode_2")
 JPEG_QUALITY = 95   # quality used when we re-save undistorted images
+
+IMU_RATE_HZ = 100
+IMU_COLUMNS = ["angular_velocity_x", "angular_velocity_y", "angular_velocity_z",
+               "linear_acceleration_x", "linear_acceleration_y", "linear_acceleration_z"]
+FILTER_ORDER = 4
+
+
+def lowpass_imu(rows, cutoff_hz):
+    """
+    Take the fast vibration out of the gyro and accelerometer values in `rows` (changed in place).
+
+    Zero-phase Butterworth low-pass: everything slower than cutoff_hz stays, faster shaking is removed,
+    and the signal is not delayed. Each continuous piece is filtered on its own, because the IMU has
+    a 232 s hole and nothing should leak across it.
+    """
+    sos = butter(FILTER_ORDER, cutoff_hz, btype="low", fs=IMU_RATE_HZ, output="sos")
+    times = np.array([float(r["t_s"]) for r in rows])
+    edges = np.r_[0, np.where(np.diff(times) > 1.0)[0] + 1, len(rows)]      # where each piece starts and ends
+    for column in IMU_COLUMNS:
+        values = np.array([float(r[column]) for r in rows])
+        for a, b in zip(edges[:-1], edges[1:]):
+            values[a:b] = sosfiltfilt(sos, values[a:b])
+        for row, value in zip(rows, values):
+            row[column] = value
 
 
 def make_undistorter(intrinsics_path):
@@ -106,7 +140,12 @@ def main():
                              "the images were stamped about 0.425 s after they were taken)")
     parser.add_argument("--undistort-with", default=None, metavar="YAML",
                         help="intrinsics yaml; if given, lens distortion is removed from every image")
+    parser.add_argument("--imu-lowpass", type=float, default=None, metavar="HZ",
+                        help="if given, remove IMU vibration faster than this many Hz (zero-phase Butterworth); "
+                             "5 is a good start. Use a different --out name for the filtered bag.")
     args = parser.parse_args()
+    if args.imu_lowpass is not None and not 0 < args.imu_lowpass < IMU_RATE_HZ / 2:
+        raise SystemExit(f"--imu-lowpass must be between 0 and {IMU_RATE_HZ / 2:.0f} Hz")
 
     shift_ns = round(args.image_time_shift * 1e9)
     undistort = make_undistorter(args.undistort_with) if args.undistort_with else None
@@ -114,7 +153,11 @@ def main():
     if Path(args.out).exists():
         raise SystemExit(f"{args.out} already exists - choose another name or remove it yourself.")
 
-    imu_rows = [r for r in read_rows(DATA_DIR / "imu_raw.csv") if args.start <= float(r["t_s"]) <= args.end]
+    all_imu_rows = read_rows(DATA_DIR / "imu_raw.csv")
+    if args.imu_lowpass is not None:
+        lowpass_imu(all_imu_rows, args.imu_lowpass)          # filter the whole file first, then cut: no edge effects
+        print(f"IMU low-pass filter: {args.imu_lowpass:g} Hz (zero-phase Butterworth, order {FILTER_ORDER})")
+    imu_rows = [r for r in all_imu_rows if args.start <= float(r["t_s"]) <= args.end]
     frame_rows = [r for r in read_rows(DATA_DIR / "unified.csv") if args.start <= float(r["t_s"]) <= args.end]
     print(f"IMU samples: {len(imu_rows)}   camera frames: {len(frame_rows)}")
 

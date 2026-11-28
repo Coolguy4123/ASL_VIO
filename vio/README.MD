@@ -33,6 +33,8 @@ From the project folder (`ASL_VIO`):
 source /opt/ros/humble/setup.bash
 python3 vio/scripts/make_bag.py --start 427 --end 590 --out vio/bags/seg_c_undist \
     --image-time-shift -0.425 --undistort-with vio/config/camera/rgb_intrinsics_640x480.yaml
+#    optional: add --imu-lowpass 5 to remove the IMU vibration faster than 5 Hz, and use another --out name
+#    (e.g. vio/bags/seg_c_lp5_undist). See IMU_Vibrations.ipynb for why 5 Hz.
 
 # 2. run OpenVINS (plays in real time)
 vio/scripts/run_openvins.sh seg_c_undist                                   # parked start: default settings
