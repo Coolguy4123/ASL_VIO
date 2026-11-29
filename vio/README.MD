@@ -33,7 +33,6 @@ From the project folder (`ASL_VIO`):
 source /opt/ros/humble/setup.bash
 python3 vio/scripts/make_bag.py --start 427 --end 590 --out vio/bags/seg_c_undist \
     --image-time-shift -0.425 --undistort-with vio/config/camera/rgb_intrinsics_640x480.yaml
-#    optional: add --imu-lowpass 5 to remove the IMU vibration faster than 5 Hz, and use another --out name
 
 # 2. run OpenVINS (plays in real time)
 vio/scripts/run_openvins.sh seg_c_undist                                   # parked start: default settings
@@ -117,7 +116,7 @@ Error = RMS distance between the OpenVINS path and GNSS (rotated and shifted, no
 | Same part with `moving_start` | stable, 246 m for 99 m (2.5x) |
 | `default` on a piece that starts at a 10 s stop (305 to 427 s) | failed: 326 m for a true 48 m (6.8x); a possible reason is the short stop, not tested |
 | `default` on the parked end (823 to 980 s) | fine, but the vehicle barely moves |
-| Whole drive, IMU low-passed at 5 Hz, `moving_start` (same noise 0.03 / 0.002) | **worse**: 1116 m for a true 208 m (5.4x), 238 m error (unfiltered: 418 m, 55.6 m) |
+| Whole drive, IMU low-passed at 5 Hz (option since removed), `moving_start` (same noise 0.03 / 0.002) | **worse**: 1116 m for a true 208 m (5.4x), 238 m error (unfiltered: 418 m, 55.6 m) |
 | Whole drive, IMU low-passed at 5 Hz, noise lowered to 0.01 / 0.001 | **runaway**: 54,905 m, heights up to 9 km |
 
 **IMU noise (accel / gyro), tried on `seg_c`.** It tells OpenVINS how much to trust the IMU, which vibrates a lot:

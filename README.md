@@ -30,7 +30,7 @@ We estimate where the MARVIN vehicle drove from its camera and IMU only (visual-
 | Folder | What it is |
 |---|---|
 | `DataPreprocess.ipynb` | Analysis of the recording (steps below) |
-| `IMU_Vibrations.ipynb` | Raw IMU, noise and low-pass filter plots |
+| `IMU_Vibrations.ipynb` | Raw IMU, noise and spectrum plots |
 | `csv/` | `unified.csv` (one row per camera frame) and `imu_raw.csv` (every IMU sample), made by `DataPreprocess.ipynb` |
 | `episode_2/` | The raw recording (not in git) |
 | `vio/` | Scripts, settings and results for OpenVINS |
