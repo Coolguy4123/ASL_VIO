@@ -32,7 +32,8 @@ from nav_msgs.msg import Path as PathMsg
 from rclpy.serialization import deserialize_message, serialize_message
 
 FIRST_IMU_TIME = 1791076700.012597869   # recording start; "t_s" in the csv files counts from here
-REPEAT_EVERY_S = 5.0                    # the path is written again every 5 s, so it shows after any seek
+UPDATE_EVERY_S = 1.0                    # the GNSS and EKF paths grow: a longer path is written every second
+POINT_SPACING_S = 0.5                   # ... with one point every 0.5 s (keeps the bag small)
 
 
 def open_reader(bag_dir):
@@ -72,7 +73,7 @@ def main():
     # ---- 1) First pass: OpenVINS positions, and the time range of the bag ---------------------
     reader = open_reader(results / "poses")
     topics = reader.get_all_topics_and_types()
-    ov_time, ov_xy, first_ns, last_ns = [], [], None, None
+    ov_time, ov_xy, ov_bag_ns, first_ns, last_ns = [], [], [], None, None
     while reader.has_next():
         topic, data, t_ns = reader.read_next()
         first_ns = t_ns if first_ns is None else first_ns
@@ -81,7 +82,8 @@ def main():
             msg = deserialize_message(data, PoseWithCovarianceStamped)
             ov_time.append(msg.header.stamp.sec + msg.header.stamp.nanosec * 1e-9 - FIRST_IMU_TIME)
             ov_xy.append((msg.pose.pose.position.x, msg.pose.pose.position.y))
-    ov_time, ov_xy = np.array(ov_time), np.array(ov_xy)
+            ov_bag_ns.append(t_ns)
+    ov_time, ov_xy, ov_bag_ns = np.array(ov_time), np.array(ov_xy), np.array(ov_bag_ns)
 
     # ---- 2) The GNSS ground truth, cut to the time OpenVINS was running --------------------------
     rows = list(csv.DictReader(open("vio/results/ground_truth_gnss.csv")))
@@ -123,16 +125,32 @@ def main():
     if ekf_in_ov_frame is not None:
         writer.create_topic(rosbag2_py.TopicMetadata("/viwo_ekf/path", "nav_msgs/msg/Path", "cdr", ""))
 
-    gt_times = list(range(first_ns, last_ns + 1, int(REPEAT_EVERY_S * 1e9)))   # when to write the path
-    next_gt = 0
+    # The GNSS and EKF paths grow with time, like the OpenVINS path does: at second T of the recording we write
+    # the part of each path that is older than T. T is turned into bag time using the OpenVINS poses.
+    seconds = np.arange(ov_time[0], ov_time[-1], UPDATE_EVERY_S)
+    write_ns = np.interp(seconds, ov_time, ov_bag_ns).astype(np.int64)
+    growing = [("/ground_truth/path", gt_t, gt_in_ov_frame)]
+    if ekf_in_ov_frame is not None:
+        growing.append(("/viwo_ekf/path", ekf_t, ekf_in_ov_frame))
+
+    def path_until(times, xy, second):
+        """Points older than `second`, one every POINT_SPACING_S, always including the newest one."""
+        n = int(np.searchsorted(times, second))
+        if n == 0:
+            return None
+        keep = np.unique(np.r_[np.searchsorted(times[:n], np.arange(times[0], times[n - 1], POINT_SPACING_S)), n - 1])
+        return xy[keep]
+
+    next_write = 0
     reader = open_reader(results / "poses")
     while reader.has_next():
         topic, data, t_ns = reader.read_next()
-        while next_gt < len(gt_times) and gt_times[next_gt] <= t_ns:
-            writer.write("/ground_truth/path", serialize_message(make_path_message(gt_in_ov_frame, gt_times[next_gt])), gt_times[next_gt])
-            if ekf_in_ov_frame is not None:
-                writer.write("/viwo_ekf/path", serialize_message(make_path_message(ekf_in_ov_frame, gt_times[next_gt])), gt_times[next_gt])
-            next_gt += 1
+        while next_write < len(seconds) and write_ns[next_write] <= t_ns:
+            for name, times, xy in growing:
+                points = path_until(times, xy, seconds[next_write])
+                if points is not None:
+                    writer.write(name, serialize_message(make_path_message(points, int(write_ns[next_write]))), int(write_ns[next_write]))
+            next_write += 1
         writer.write(topic, data, t_ns)
     print(f"Saved {out_dir}  (open foxglove_0.db3 in Foxglove)")
 
