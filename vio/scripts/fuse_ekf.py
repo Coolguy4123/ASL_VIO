@@ -37,7 +37,7 @@ Output, in vio/results/<run>/:
     ekf.png            paths, kappa over time (with its uncertainty), error over time
     ekf_metrics.txt    the numbers, and a consistency check of the filter
     ekf_path.csv       t_s, x_m, y_m, yaw_rad, v_mps, kappa, kappa_std
-    map_ekf.kml        the EKF path and GNSS for Google Earth
+    map_ekf.kml        GNSS, pure OpenVINS (magenta) and the EKF path (green) for Google Earth
 """
 import argparse
 import csv
@@ -51,7 +51,7 @@ import rosbag2_py
 from geometry_msgs.msg import PoseWithCovarianceStamped
 from rclpy.serialization import deserialize_message
 
-from plot_vs_gnss import length, to_lat_lon, write_kml      # helpers we already have
+from plot_vs_gnss import KML_GREEN, length, to_lat_lon, write_kml      # helpers we already have
 
 FIRST_IMU_TIME = 1791076700.012597869   # recording start; "t_s" in the csv files counts from here
 SPEED_LAG_S = 0.15                      # the logged speed is 0.15 s behind the IMU (Step 3 of DataPreprocess.ipynb)
@@ -309,11 +309,13 @@ def main():
     fig.tight_layout()
     fig.savefig(out_dir / f"{prefix}.png", dpi=100)
 
-    # ---- Map file ----
+    # ---- Map file: GNSS (yellow), pure OpenVINS (magenta), EKF (green) ----
+    vio_lat, vio_lon = to_lat_lon(fits["OpenVINS as it is"](raw_xy), origin_lat, origin_lon)
     lat, lon = to_lat_lon(fits[ekf_name](ekf_xy), origin_lat, origin_lon)
-    summary = (f"{run}: EKF with wheel speed and gyro. Length {length(ekf_xy):.0f} m (GNSS {gnss_len:.0f} m), "
-               f"RMS error {np.sqrt((gaps[ekf_name] ** 2).mean()):.1f} m.")
-    write_kml(out_dir / f"map_{prefix}.kml", run, summary, gnss_lat, gnss_lon, lat, lon, vio_name="EKF: OpenVINS + wheel speed + gyro")
+    summary = (f"{run}: GNSS {gnss_len:.0f} m. Pure OpenVINS {length(raw_xy):.0f} m, RMS error {np.sqrt((gaps['OpenVINS as it is'] ** 2).mean()):.1f} m. "
+               f"EKF (wheel speed and gyro) {length(ekf_xy):.0f} m, RMS error {np.sqrt((gaps[ekf_name] ** 2).mean()):.1f} m.")
+    write_kml(out_dir / f"map_{prefix}.kml", run, summary, gnss_lat, gnss_lon, vio_lat, vio_lon,
+              vio_name="OpenVINS only (pure VIO)", extra_lines=[("EKF: OpenVINS + wheel speed + gyro", KML_GREEN, lat, lon)])
     print(f"saved {out_dir}/{prefix}.png, {prefix}_metrics.txt, {prefix}_path.csv and map_{prefix}.kml")
 
 

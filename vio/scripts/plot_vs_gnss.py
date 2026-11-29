@@ -33,7 +33,7 @@ from rclpy.serialization import deserialize_message
 
 FIRST_IMU_TIME = 1791076700.012597869   # recording start; "t_s" in the csv files counts from here
 EARTH_RADIUS_M = 6_371_000
-KML_YELLOW, KML_MAGENTA = "ff00ffff", "ffff00ff"      # KML colours are written alpha, blue, green, red
+KML_YELLOW, KML_MAGENTA, KML_GREEN = "ff00ffff", "ffff00ff", "ff00ff00"      # KML colours are written alpha, blue, green, red
 
 
 def to_lat_lon(east_north, origin_lat, origin_lon):
@@ -52,13 +52,15 @@ def kml_line(name, description, color, lat, lon):
             f"<coordinates>{points}</coordinates></LineString>\n  </Placemark>\n")
 
 
-def write_kml(path, run, summary, gnss_lat, gnss_lon, vio_lat, vio_lon, vio_name="OpenVINS (rotated and shifted, not scaled)"):
+def write_kml(path, run, summary, gnss_lat, gnss_lon, vio_lat, vio_lon, vio_name="OpenVINS (rotated and shifted, not scaled)", extra_lines=()):
+    """extra_lines: more paths to draw, each as (name, colour, lat, lon)."""
     start = (f"  <Placemark>\n    <name>start</name>\n    <Point><coordinates>{gnss_lon[0]:.7f},{gnss_lat[0]:.7f},0</coordinates></Point>\n"
              f"  </Placemark>\n")
     path.write_text('<?xml version="1.0" encoding="UTF-8"?>\n<kml xmlns="http://www.opengis.net/kml/2.2">\n<Document>\n'
                     f"  <name>{escape(run)}</name>\n"
                     + kml_line("GNSS (ground truth)", summary, KML_YELLOW, gnss_lat, gnss_lon)
                     + kml_line(vio_name, summary, KML_MAGENTA, vio_lat, vio_lon)
+                    + "".join(kml_line(n, summary, c, la, lo) for n, c, la, lo in extra_lines)
                     + start + "</Document>\n</kml>\n")
 
 
